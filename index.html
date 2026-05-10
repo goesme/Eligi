@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>커스텀 번역 노트 (버튼형)</title>
+    <style>
+        :root {
+            --bg-color: #f0f2f5;
+            --card-bg: #ffffff;
+            --text-main: #333333;
+            --text-sub: #666666;
+            --card-width: 70vw;
+            --font-size-ko: 15px;
+            --font-size-en: 13px;
+        }
+
+        [data-theme="dark"] {
+            --bg-color: #1c1c1e;
+            --card-bg: #2c2c2e;
+            --text-main: #e5e5e7;
+            --text-sub: #aeaeb2;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Pretendard", sans-serif;
+            background-color: var(--bg-color); color: var(--text-main);
+            margin: 0; padding: 0; overflow: hidden; height: 100vh; width: 100vw;
+            transition: background 0.3s;
+        }
+
+        /* 상단 바 */
+        .top-bar {
+            position: fixed; top: 0; left: 0; right: 0; height: 50px;
+            display: flex; justify-content: space-between; align-items: center; padding: 0 20px;
+            z-index: 50; pointer-events: none;
+        }
+        .logo { font-weight: bold; opacity: 0.5; pointer-events: auto; text-shadow: 0 0 5px rgba(255,255,255,0.5); }
+        .settings-btn {
+            pointer-events: auto; background: rgba(0,0,0,0.1); backdrop-filter: blur(5px);
+            border: none; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; font-size: 20px;
+            color: var(--text-main); display: flex; justify-content: center; align-items: center;
+        }
+
+        /* 워크스페이스 */
+        .workspace {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            display: flex; gap: 15px; overflow-x: auto; scroll-snap-type: x mandatory;
+            padding: 60px 20px 100px 20px; align-items: flex-start;
+        }
+        .workspace::-webkit-scrollbar { display: none; }
+
+        /* 카드 */
+        .doc-card {
+            flex-shrink: 0; width: var(--card-width); height: 85vh;
+            background: var(--card-bg); border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            scroll-snap-align: center; display: flex; flex-direction: column; overflow: hidden; position: relative;
+            transition: width 0.3s;
+        }
+
+        .card-header {
+            padding: 12px 15px; background: var(--card-bg); border-bottom: 1px solid rgba(0,0,0,0.05);
+            display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 10;
+        }
+        .header-controls { display: flex; gap: 6px; }
+        .ctrl-btn {
+            border: 1px solid rgba(0,0,0,0.1); background: transparent; padding: 5px 8px; border-radius: 6px;
+            font-size: 11px; font-weight: bold; color: var(--text-sub); cursor: pointer; white-space: nowrap;
+        }
+        .ctrl-btn.active-mode { color: #0a84ff; border-color: #0a84ff; background: rgba(10,132,255,0.1); }
+        .ctrl-btn.delete { color: #ff453a; }
+
+        .card-body { flex: 1; overflow-y: auto; padding-bottom: 40px; }
+        
+        /* 문단 스타일 */
+        .paragraph { 
+            border-bottom: 1px solid rgba(0,0,0,0.05); 
+            transition: background 0.2s;
+        }
+
+        .para-row {
+            display: flex;
+            align-items: flex-start;
+            width: 100%;
+        }
+
+        /* [NEW] 아코디언 토글용 국기 아이콘 */
+        .lang-icon {
+            padding: 14px 5px 14px 14px;
+            font-size: 1.1em;
+            opacity: 0.5;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.2s;
+        }
+        .lang-icon:hover { opacity: 1; }
+
+        /* [NEW] 수정 가능한 한글 텍스트 */
+        .ko-text {
+            flex: 1; 
+            padding: 14px 10px; 
+            font-size: var(--font-size-ko); 
+            line-height: 1.5; color: var(--text-main);
+            word-break: keep-all; white-space: pre-wrap;
+            outline: none; border: none; background: transparent;
+            border-radius: 6px; transition: background 0.2s;
+        }
+        .ko-text:focus { 
+            background: var(--card-bg) !important; 
+            box-shadow: inset 0 0 0 2px #0a84ff; 
+            color: var(--text-main) !important;
+        }
+        
+        /* 메뉴 버튼 (점 3개) */
+        .para-menu-btn {
+            width: 40px;
+            padding: 14px 0;
+            background: transparent;
+            border: none;
+            color: #999;
+            font-size: 18px;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+        }
+        .para-menu-btn:active { color: #0a84ff; background: rgba(0,0,0,0.05); }
+
+        /* 활성화 상태 */
+        .paragraph.active .ko-text { background-color: rgba(10,132,255,0.1); color: #0a84ff; }
+        .paragraph.active .lang-icon { opacity: 1; }
+
+        .en-wrapper {
+            display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.25s ease-out;
+            background-color: rgba(0,0,0,0.03);
+        }
+        .en-inner { overflow: hidden; }
+        .paragraph.active .en-wrapper { grid-template-rows: 1fr; }
+
+        .en-text {
+            padding: 14px; font-size: var(--font-size-en); line-height: 1.4; color: var(--text-sub);
+            font-family: monospace; outline: none; border: none; background: transparent; white-space: pre-wrap;
+        }
+        .en-text:focus { background: var(--card-bg); box-shadow: inset 0 0 0 2px #0a84ff; }
+
+        /* [NEW] 한글 대조 모드 (Korean Only) */
+        .doc-card.korean-only .para-menu-btn,
+        .doc-card.korean-only .lang-icon { display: none !important; }
+        .doc-card.korean-only .en-wrapper { display: none !important; }
+        .doc-card.korean-only .ko-text { font-size: calc(var(--font-size-ko) + 2px); color: var(--text-main); padding: 14px; }
+        .doc-card.korean-only .paragraph { border-bottom: none; }
+        .doc-card.korean-only .paragraph.active .ko-text { background-color: transparent; color: var(--text-main); }
+
+        /* 원문 대조 모드 (English Only) */
+        .doc-card.english-only .para-row { display: none !important; } 
+        .doc-card.english-only .en-wrapper { grid-template-rows: 1fr !important; background: var(--card-bg); }
+        .doc-card.english-only .en-text { font-size: calc(var(--font-size-en) + 2px); color: var(--text-main); }
+        .doc-card.english-only .paragraph { border-bottom: none; }
+
+        /* 둥둥 버튼 */
+        .fab-btn {
+            position: fixed; bottom: 30px; right: 25px; width: 56px; height: 56px; border-radius: 50%;
+            background-color: #0a84ff; color: white; border: none; box-shadow: 0 4px 15px rgba(10,132,255,0.4);
+            font-size: 28px; z-index: 50; cursor: pointer;
+        }
+
+        /* 모달 공통 */
+        .modal {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 100;
+            display: none; justify-content: center; align-items: center; backdrop-filter: blur(3px);
+        }
+        .modal.show { display: flex; }
+        .modal-box {
+            background: var(--card-bg); width: 85vw; max-width: 400px; padding: 20px; border-radius: 20px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3); display: flex; flex-direction: column; gap: 15px; color: var(--text-main);
+        }
+        .modal-header { font-weight: bold; font-size: 16px; border-bottom: 1px solid rgba(0,0,0,0.1); padding-bottom: 10px; }
+
+        /* 버튼들 */
+        .btn-group { display: flex; gap: 10px; }
+        .btn-confirm { flex: 2; background: #0a84ff; color: #fff; padding: 12px; border-radius: 10px; border: none; font-weight: bold; }
+        .btn-delete { flex: 2; background: #ff453a; color: #fff; padding: 12px; border-radius: 10px; border: none; font-weight: bold; }
+        .btn-cancel { flex: 1; background: rgba(0,0,0,0.1); color: var(--text-main); padding: 12px; border-radius: 10px; border: none; }
+        .reset-btn { background: #ff453a; color: white; border: none; padding: 10px; border-radius: 8px; font-weight: bold; margin-top: 10px; cursor: pointer; }
+        
+        textarea { width: 100%; height: 80px; background: rgba(0,0,0,0.05); border: 1px solid rgba(0,0,0,0.1); color: var(--text-main); border-radius: 8px; padding: 10px; resize: none; }
+        select { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid rgba(0,0,0,0.2); background: var(--card-bg); color: var(--text-main); font-size: 16px; }
+
+        /* 설정 CSS */
+        .setting-item { display: flex; flex-direction: column; gap: 8px; }
+        .setting-label { font-size: 13px; color: var(--text-sub); display: flex; justify-content: space-between; }
+        input[type=range] { width: 100%; accent-color: #0a84ff; }
+        .theme-toggle { display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.05); padding: 10px; border-radius: 10px; }
+
+    </style>
+</head>
+<body>
+
+    <div class="top-bar">
+        <div class="logo">My Note</div>
+        <button class="settings-btn" onclick="openModal('settingsModal')">⚙️</button>
+    </div>
+
+    <div class="workspace" id="workspace"></div>
+    <button class="fab-btn" onclick="openInputModal()">+</button>
+
+    <!-- 1. 글쓰기 모달 -->
+    <div class="modal" id="inputModal">
+        <div class="modal-box">
+            <div class="modal-header">새 카드 추가</div>
+            <textarea id="inputEn" placeholder="영어 원문 붙여넣기..."></textarea>
+            <textarea id="inputKo" placeholder="한글 번역 붙여넣기..."></textarea>
+            <div class="btn-group">
+                <button class="btn-cancel" onclick="closeModal('inputModal')">취소</button>
+                <button class="btn-confirm" onclick="createCardFromInput()">만들기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. 설정 모달 -->
+    <div class="modal" id="settingsModal">
+        <div class="modal-box">
+            <div class="modal-header">화면 설정</div>
+            <div class="setting-item">
+                <div class="setting-label"><span>카드 너비</span> <span id="widthVal">70%</span></div>
+                <input type="range" id="widthRange" min="50" max="95" value="70">
+            </div>
+            <div class="setting-item">
+                <div class="setting-label"><span>글자 크기</span> <span id="fontVal">보통</span></div>
+                <input type="range" id="fontRange" min="12" max="24" step="1" value="15">
+            </div>
+            <div class="theme-toggle">
+                <span>🌙 다크 모드</span>
+                <input type="checkbox" id="themeCheck" style="width:20px; height:20px;">
+            </div>
+            <button class="reset-btn" onclick="resetAllData()">⚠️ 데이터 초기화</button>
+            <button class="btn-cancel" style="width:100%" onclick="closeModal('settingsModal')">닫기</button>
+        </div>
+    </div>
+
+    <!-- 3. 문단 관리 모달 -->
+    <div class="modal" id="contextModal">
+        <div class="modal-box">
+            <div class="modal-header">문단 관리</div>
+            <div style="font-size:13px; color:var(--text-sub); margin-bottom:-5px;">이동할 카드를 선택하세요:</div>
+            
+            <select id="cardSelect"></select>
+
+            <div class="btn-group">
+                <button class="btn-confirm" onclick="executeMove()">이동</button>
+                <button class="btn-delete" onclick="executeDelete()">삭제</button>
+            </div>
+            <button class="btn-cancel" style="width:100%" onclick="closeContextModal()">취소</button>
+        </div>
+    </div>
+
+    <script>
+        const ws = document.getElementById('workspace');
+        let currentParagraph = null;
+
+        // 초기화
+        window.addEventListener('DOMContentLoaded', () => {
+            loadSettings();
+            loadCards();
+        });
+
+        // --- 아코디언 토글 이벤트 ---
+        ws.addEventListener('click', (e) => {
+            // 국기 아이콘 클릭 시: 토글(열기/닫기)
+            if (e.target.classList.contains('lang-icon')) {
+                const p = e.target.closest('.paragraph');
+                p.classList.toggle('active');
+            } 
+            // 한글 텍스트 클릭 시: 편집하기 쉽도록 열어주기만 함 (닫히지 않음)
+            else if (e.target.classList.contains('ko-text')) {
+                const p = e.target.closest('.paragraph');
+                if (!p.classList.contains('active')) {
+                    p.classList.add('active');
+                }
+            }
+        });
+
+        // --- 문단 관리 로직 (버튼 클릭 방식) ---
+        function openMenu(btn) {
+            const paragraph = btn.closest('.paragraph');
+            currentParagraph = paragraph;
+
+            const select = document.getElementById('cardSelect');
+            select.innerHTML = '';
+            
+            document.querySelectorAll('.doc-card').forEach((card, index) => {
+                const title = card.querySelector('.card-header span').innerText;
+                const option = document.createElement('option');
+                option.value = index;
+                option.innerText = title;
+                if(card.contains(paragraph)) {
+                    option.innerText += " (현재)";
+                    option.selected = true;
+                }
+                select.appendChild(option);
+            });
+            openModal('contextModal');
+        }
+
+        function executeMove() {
+            if(!currentParagraph) return;
+            const targetIndex = document.getElementById('cardSelect').value;
+            const targetCard = document.querySelectorAll('.doc-card')[targetIndex];
+            
+            if(targetCard) {
+                targetCard.querySelector('.card-body').appendChild(currentParagraph);
+                saveCards();
+                closeContextModal();
+            }
+        }
+
+        function executeDelete() {
+            if(!currentParagraph) return;
+            if(confirm('정말 삭제하시겠습니까?')) {
+                currentParagraph.remove();
+                saveCards();
+                closeContextModal();
+            }
+        }
+
+        function closeContextModal() {
+            currentParagraph = null;
+            closeModal('contextModal');
+        }
+
+        // --- 카드 렌더링 ---
+        function renderCard(title, paragraphsData) {
+            const card = document.createElement('div');
+            card.className = 'doc-card';
+            
+            let html = '';
+            paragraphsData.forEach(item => {
+                html += `
+                <div class="paragraph">
+                    <div class="para-row">
+                        <div class="lang-icon" title="접기/펼치기">🇰🇷</div>
+                        <div class="ko-text" contenteditable="true" oninput="saveCards()">${item.ko}</div>
+                        <button class="para-menu-btn" onclick="openMenu(this)">⋮</button>
+                    </div>
+                    <div class="en-wrapper"><div class="en-inner">
+                        <div class="en-text" contenteditable="true" oninput="saveCards()">${item.en}</div>
+                    </div></div>
+                </div>`;
+            });
+
+            card.innerHTML = `
+                <div class="card-header">
+                    <span>${title}</span>
+                    <div class="header-controls">
+                        <button class="ctrl-btn btn-ko-mode" onclick="toggleKoMode(this)">🇰🇷 한글</button>
+                        <button class="ctrl-btn btn-en-mode" onclick="toggleEnMode(this)">🇺🇸 원문</button>
+                        <button class="ctrl-btn" onclick="copyCardText(this)">📄 복사</button>
+                        <button class="ctrl-btn delete" onclick="removeCard(this)">×</button>
+                    </div>
+                </div>
+                <div class="card-body">${html}</div>
+            `;
+            
+            ws.appendChild(card);
+        }
+
+        // --- 기본 기능 (저장/불러오기) ---
+        function saveCards() {
+            const cards =[];
+            document.querySelectorAll('.doc-card').forEach((card) => {
+                const title = card.querySelector('.card-header span').innerText;
+                const paragraphs =[];
+                card.querySelectorAll('.paragraph').forEach(p => {
+                    paragraphs.push({
+                        ko: p.querySelector('.ko-text').innerText,
+                        en: p.querySelector('.en-text').innerText
+                    });
+                });
+                cards.push({ title, paragraphs });
+            });
+            localStorage.setItem('translationCards', JSON.stringify(cards));
+        }
+
+        function loadCards() {
+            const savedData = localStorage.getItem('translationCards');
+            if (savedData) {
+                const cards = JSON.parse(savedData);
+                if (cards.length === 0) createDefaultCard();
+                else cards.forEach(c => renderCard(c.title, c.paragraphs));
+            } else {
+                createDefaultCard();
+            }
+        }
+
+        function createDefaultCard() {
+            const guide =[
+                { ko: "이제 한글 텍스트도 직접 클릭해서 바로 수정할 수 있습니다.", en: "Korean text is now editable by clicking on it directly." },
+                { ko: "상단의 '🇰🇷 한글' 버튼을 누르면 한글만 깔끔하게 모아서 대조할 수 있어요.", en: "Click the '🇰🇷 Korean' button at the top to compare only Korean sentences cleanly." },
+                { ko: "문단을 펼치거나 접으려면 맨 앞의 국기(🇰🇷) 아이콘을 누르세요.", en: "Click the flag(🇰🇷) icon at the front to expand or collapse the paragraph." }
+            ];
+            renderCard("업데이트 가이드", guide);
+            saveCards();
+        }
+
+        function createCardFromInput() {
+            const rawEn = document.getElementById('inputEn').value;
+            const rawKo = document.getElementById('inputKo').value;
+            if (!rawEn.trim() && !rawKo.trim()) return closeModal('inputModal');
+
+            const arrEn = rawEn.split('\n').filter(t => t.trim() !== '');
+            const arrKo = rawKo.split('\n').filter(t => t.trim() !== '');
+            const len = Math.max(arrEn.length, arrKo.length);
+
+            const paragraphs =[];
+            for(let i=0; i<len; i++) {
+                paragraphs.push({ ko: arrKo[i] || '', en: arrEn[i] || '' });
+            }
+
+            const count = document.querySelectorAll('.doc-card').length + 1;
+            renderCard(`문서 #${count}`, paragraphs);
+            saveCards();
+            closeModal('inputModal');
+            setTimeout(() => ws.lastElementChild.scrollIntoView({behavior:'smooth', inline:'center'}), 200);
+        }
+
+        // 설정 관리
+        const widthRange = document.getElementById('widthRange');
+        const fontRange = document.getElementById('fontRange');
+        const themeCheck = document.getElementById('themeCheck');
+
+        widthRange.addEventListener('input', (e) => {
+            document.documentElement.style.setProperty('--card-width', e.target.value + 'vw');
+            document.getElementById('widthVal').innerText = e.target.value + '%';
+            saveSettings();
+        });
+        fontRange.addEventListener('input', (e) => {
+            const val = e.target.value;
+            document.documentElement.style.setProperty('--font-size-ko', val + 'px');
+            document.documentElement.style.setProperty('--font-size-en', (val - 2) + 'px');
+            document.getElementById('fontVal').innerText = val + 'px';
+            saveSettings();
+        });
+        themeCheck.addEventListener('change', (e) => {
+            if(e.target.checked) document.documentElement.setAttribute('data-theme', 'dark');
+            else document.documentElement.removeAttribute('data-theme');
+            saveSettings();
+        });
+
+        function saveSettings() {
+            const settings = { width: widthRange.value, fontSize: fontRange.value, darkMode: themeCheck.checked };
+            localStorage.setItem('appSettings', JSON.stringify(settings));
+        }
+
+        function loadSettings() {
+            const saved = localStorage.getItem('appSettings');
+            if (saved) {
+                const s = JSON.parse(saved);
+                widthRange.value = s.width;
+                fontRange.value = s.fontSize;
+                themeCheck.checked = s.darkMode;
+                document.documentElement.style.setProperty('--card-width', s.width + 'vw');
+                document.documentElement.style.setProperty('--font-size-ko', s.fontSize + 'px');
+                document.documentElement.style.setProperty('--font-size-en', (s.fontSize - 2) + 'px');
+                document.getElementById('widthVal').innerText = s.width + '%';
+                document.getElementById('fontVal').innerText = s.fontSize + 'px';
+                if(s.darkMode) document.documentElement.setAttribute('data-theme', 'dark');
+            }
+        }
+
+        // 유틸리티
+        function removeCard(btn) {
+            if(confirm('이 카드를 삭제하시겠습니까?')) {
+                btn.closest('.doc-card').remove();
+                saveCards();
+            }
+        }
+        
+        // [NEW] 영문 모드 토글
+        function toggleEnMode(btn) {
+            const card = btn.closest('.doc-card');
+            if (card.classList.contains('korean-only')) {
+                card.classList.remove('korean-only');
+                card.querySelector('.btn-ko-mode').classList.remove('active-mode');
+            }
+            card.classList.toggle('english-only');
+            if(card.classList.contains('english-only')) {
+                btn.classList.add('active-mode');
+            } else {
+                btn.classList.remove('active-mode');
+            }
+        }
+
+        // [NEW] 한글 모드 토글
+        function toggleKoMode(btn) {
+            const card = btn.closest('.doc-card');
+            if (card.classList.contains('english-only')) {
+                card.classList.remove('english-only');
+                card.querySelector('.btn-en-mode').classList.remove('active-mode');
+            }
+            card.classList.toggle('korean-only');
+            if(card.classList.contains('korean-only')) {
+                btn.classList.add('active-mode');
+            } else {
+                btn.classList.remove('active-mode');
+            }
+        }
+
+        // [NEW] 스마트 복사 (현재 모드에 맞게 복사됨)
+        function copyCardText(btn) {
+            const card = btn.closest('.doc-card');
+            let fullText = "";
+            
+            if (card.classList.contains('english-only')) {
+                const enDivs = card.querySelectorAll('.en-text');
+                enDivs.forEach(div => fullText += div.innerText + "\n\n");
+            } else if (card.classList.contains('korean-only')) {
+                const koDivs = card.querySelectorAll('.ko-text');
+                koDivs.forEach(div => fullText += div.innerText + "\n\n");
+            } else {
+                card.querySelectorAll('.paragraph').forEach(p => {
+                    fullText += p.querySelector('.ko-text').innerText + "\n";
+                    fullText += p.querySelector('.en-text').innerText + "\n\n";
+                });
+            }
+            
+            const ta = document.createElement("textarea");
+            ta.value = fullText.trim(); 
+            ta.style.position="fixed"; ta.style.left="-9999px";
+            document.body.appendChild(ta); ta.select();
+            try { 
+                document.execCommand('copy'); 
+                const oldText = btn.innerText;
+                btn.innerText="✅"; 
+                setTimeout(()=>btn.innerText = oldText, 1000); 
+            } catch(e){}
+            document.body.removeChild(ta);
+        }
+
+        function resetAllData() {
+            if(confirm('모든 데이터를 삭제하시겠습니까?')) { localStorage.clear(); location.reload(); }
+        }
+
+        function openModal(id) { document.getElementById(id).classList.add('show'); }
+        function openInputModal() { 
+            document.getElementById('inputModal').classList.add('show');
+            setTimeout(() => document.getElementById('inputEn').focus(), 150);
+        }
+        function closeModal(id) { 
+            document.getElementById(id).classList.remove('show');
+            if(id === 'inputModal') {
+                document.getElementById('inputEn').value = ''; 
+                document.getElementById('inputKo').value = '';
+            }
+        }
+    </script>
+</body>
+</html>
